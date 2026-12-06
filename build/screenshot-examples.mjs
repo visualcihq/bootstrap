@@ -226,6 +226,10 @@ async function run() {
       if (VISUALCI_OUT) {
         await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
         await page.evaluate(() => document.fonts.ready)
+        // Masonry lays its cards out once on load; lay them out again now that
+        // the page has settled, so a slow run can't leave them stacked
+        await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+        await page.waitForTimeout(500)
       }
 
       await screenshot(page, slug, 'light', 1)
