@@ -1,0 +1,6 @@
+# The gallery shows each example as the Examples page does (the 1440×900 view, light and dark).
+# Review also covers the whole page of each example (pages/).
+gallery:
+  groups:
+    - name: Examples
+      include: ["examples/**"]

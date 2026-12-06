@@ -1,0 +1,30 @@
+name: VisualCI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the CSS and JS from source
+        run: npm run dist && npm run css-docs
+      - run: npx playwright install --with-deps chromium
+      - name: Screenshot the examples (npm run screenshots)
+        run: node build/screenshot-examples.mjs
+        env:
+          VISUALCI_OUT: visualci-out
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out

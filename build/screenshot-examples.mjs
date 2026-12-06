@@ -11,6 +11,12 @@
  *   npm install -D playwright
  *   npx playwright install chromium
  *
+ * With VISUALCI_OUT=<dir> it also saves, for VisualCI to compare and publish:
+ *   <dir>/examples/{slug}/1440-{light,dark}.png  (the 1440×900 capture the thumbnails come from)
+ *   <dir>/pages/{slug}/1440-{light,dark}.png     (the whole page)
+ * and holds the page still first (no animations, carousels on their first slide),
+ * so two runs of the same commit match.
+ *
  * The script reads examples.yml and saves to:
  *   site/static/docs/[version]/assets/img/examples/{slug}.png       (480×300)
  *   site/static/docs/[version]/assets/img/examples/{slug}@2x.png    (960×600)
@@ -38,6 +44,7 @@ const getArg = flag => {
 }
 
 const ONLY = getArg('--only')?.split(',').map(s => s.trim().toLowerCase()) ?? null
+const VISUALCI_OUT = process.env.VISUALCI_OUT ? path.resolve(process.env.VISUALCI_OUT) : null
 
 // Astro dev server port (matches astro-dev in package.json)
 const PORT = 9001
@@ -142,6 +149,17 @@ async function screenshot(page, slug, colorScheme, scale) {
   const outFile = path.resolve(OUT_DIR, `${slug}${darkSuffix}${scaleSuffix}.png`)
 
   await page.emulateMedia({ colorScheme })
+  if (VISUALCI_OUT && scale === 1) {
+    await page.evaluate(() => new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    }))
+    for (const [dir, fullPage] of [['examples', false], ['pages', true]]) {
+      const file = path.resolve(VISUALCI_OUT, dir, slug, `${CAPTURE_VIEWPORT.width}-${colorScheme}.png`)
+      mkdirSync(path.dirname(file), { recursive: true })
+      await page.screenshot({ path: file, fullPage, animations: 'disabled', caret: 'hide' })
+    }
+  }
+
   const rawBuffer = await page.screenshot({ type: 'png' })
 
   await sharp(rawBuffer)
@@ -180,8 +198,27 @@ async function run() {
 
       // Single page load — reuse for light & dark, both scales (sharp handles resizing)
       const page = await browser.newPage({ viewport: CAPTURE_VIEWPORT, deviceScaleFactor: 1 })
+      if (VISUALCI_OUT) {
+        // Carousels stay on their first slide: autoplay is read from the
+        // markup on load, so turn it off before that
+        await page.addInitScript(() => {
+          document.addEventListener('DOMContentLoaded', () => {
+            for (const el of document.querySelectorAll('[data-bs-autoplay]')) {
+              el.setAttribute('data-bs-autoplay', 'false')
+            }
+          })
+        })
+      }
+
       await page.goto(url, { waitUntil: 'networkidle' })
       await page.addStyleTag({ content: '.bd-mode-toggle { display: none !important; }' })
+      if (VISUALCI_OUT) {
+        await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
+        await page.evaluate(() => document.fonts.ready)
+        // Let charts finish their entry animation (1s in Chart.js)
+        await page.waitForTimeout(1500)
+      }
+
       await screenshot(page, slug, 'light', 1)
       await screenshot(page, slug, 'light', 2)
       await screenshot(page, slug, 'dark', 1)
