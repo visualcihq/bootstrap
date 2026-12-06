@@ -200,8 +200,16 @@ async function run() {
       const page = await browser.newPage({ viewport: CAPTURE_VIEWPORT, deviceScaleFactor: 1 })
       if (VISUALCI_OUT) {
         // Carousels stay on their first slide: autoplay is read from the
-        // markup on load, so turn it off before that
+        // markup on load, so turn it off before that. Charts draw without
+        // animation, so a resize or a colour-scheme change can't catch one mid-way.
         await page.addInitScript(() => {
+          Object.defineProperty(window, 'Chart', {
+            configurable: true,
+            set(Chart) {
+              Chart.defaults.animation = false
+              Object.defineProperty(window, 'Chart', { value: Chart, writable: true, configurable: true })
+            }
+          })
           document.addEventListener('DOMContentLoaded', () => {
             for (const el of document.querySelectorAll('[data-bs-autoplay]')) {
               el.setAttribute('data-bs-autoplay', 'false')
@@ -215,8 +223,6 @@ async function run() {
       if (VISUALCI_OUT) {
         await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
         await page.evaluate(() => document.fonts.ready)
-        // Let charts finish their entry animation (1s in Chart.js)
-        await page.waitForTimeout(1500)
       }
 
       await screenshot(page, slug, 'light', 1)
