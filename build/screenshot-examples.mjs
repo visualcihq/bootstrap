@@ -202,6 +202,9 @@ async function run() {
         // Carousels stay on their first slide: autoplay is read from the
         // markup on load, so turn it off before that. Charts draw without
         // animation, so a resize or a colour-scheme change can't catch one mid-way.
+        // Google Fonts (the Blog example) can serve slightly different font files
+        // from run to run, so leave them out: the system serif stands in
+        await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, route => route.abort())
         await page.addInitScript(() => {
           Object.defineProperty(window, 'Chart', {
             configurable: true,
